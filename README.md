@@ -1,8 +1,8 @@
 
 # HFT_on_a_Chip
-This project builds on top of the base project (https://github.com/mustafabbas/ECE1373_2016_hft_on_fpga), and focuses on rebuilding the bare-metal parts of an HFT system: encoder/decoder; order book; and trading logic.
+This project contains code for Datacenter Architecture course project, it builds on top of the base project (https://github.com/mustafabbas/ECE1373_2016_hft_on_fpga), and focuses on rebuilding the bare-metal, latency-sensitive parts of an HFT system: encoder/decoder; order book; and trading logic.
 
-As of 2024.3, I have conducted over 300 interative optimizations, and commited over 50 times.
+As of 2024.5, I have conducted over 300 interative optimizations, and commited over 50 times.
 
 # Performace profiling
 To compare original and this proejcts, here is the performance profiling (2024.3):
