@@ -11,9 +11,11 @@
   4.The entire process is managed through state machines that ensure correct sequencing of operations and handling 
   of network protocols.*/
 
+
 #include "fast.h"
 #include "decoder.h"
 #include "encoder.h"
+
 
 #define PORT 750
 

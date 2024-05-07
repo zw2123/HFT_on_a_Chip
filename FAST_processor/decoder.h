@@ -10,6 +10,7 @@
 #define SIGN_BIT 0x40
 #define NUMBER_OF_VALID_BITS_IN_BYTE 7
 
+
 class Fast_Decoder {
 public:
     // Decodes the FAST message

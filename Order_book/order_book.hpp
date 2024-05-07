@@ -4,6 +4,7 @@
 #include <hls_stream.h>
 #include "ap_int.h"
 
+
 #define CAPACITY 4096
 #define LEVELS 12
 

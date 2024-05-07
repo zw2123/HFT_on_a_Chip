@@ -50,6 +50,8 @@ inline uint32_t Fast_Decoder::decode_uint32(const uint8_t *encoded_message, unsi
         }
     }
     return value;
+
+    
 }
 
 inline fix16 Fast_Decoder::decode_decimal_to_fix16(const uint8_t *encoded_message, unsigned &message_offset) {

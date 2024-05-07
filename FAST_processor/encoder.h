@@ -5,6 +5,8 @@
 #include "ap_int.h" // For ap_uint<>
 #include <cstdint> // For standard integer types
 
+
+
 // Constants for message encoding
 constexpr uint8_t STOP_BIT2 = 0x80;
 constexpr uint8_t VALID_DATA2 = 0x7F;

@@ -18,6 +18,7 @@ struct metadata {
     sockaddr_in destinationSocket;
 };
 
+
 struct order{
 	ap_ufixed<16, 8> price; /*Order price as an 8Q8 fixed-point number*/
 	ap_uint<8> size; 		/*Order size in hundreds*/

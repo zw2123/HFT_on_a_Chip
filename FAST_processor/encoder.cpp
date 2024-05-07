@@ -39,6 +39,7 @@ void encode_generic_integer(uint64_t value, unsigned& offset, ap_uint<8>* encode
     }
 }
 
+
 // Function to encode an 8-bit unsigned integer into the encoded_message array.
 void Fast_Encoder::encodeUintFromUint8(ap_uint<8> decoded_uint8, unsigned& message_offset, ap_uint<8>* encoded_message) {
     // Directly use the utility function assuming ap_uint<8> can be implicitly cast to uint64_t

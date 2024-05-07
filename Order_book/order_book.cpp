@@ -21,6 +21,8 @@
 #include "order_book.hpp"
 
 
+
+
 int log_base_2(unsigned index){
 // Directly access a read-only memory (ROM) with precomputed log base 2 values
 #pragma HLS INLINE

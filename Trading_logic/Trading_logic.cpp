@@ -24,6 +24,7 @@
 #include <ap_fixed.h>
 #include <algorithm> 
 
+
 // Define fixed-point types for optimized arithmetic operations
 using fixed_t = ap_fixed<16, 4>; // Adjust these parameters based on the required precision and range
 using fixed_t_large = ap_fixed<32, 8>; // For calculations that require a larger range or more precision

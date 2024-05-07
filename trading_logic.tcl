@@ -1,3 +1,4 @@
+
 open_project -reset project_trading_logic
 set_top trading_logic
 add_files Trading_logic/trading_logic.cpp

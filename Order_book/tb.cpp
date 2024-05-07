@@ -7,6 +7,7 @@
 using namespace std;
 using namespace hls;
 
+
 string directionToString(ap_uint<3> direction) {
     switch (direction.to_uint()) { 
         case 2: return "ASK";
