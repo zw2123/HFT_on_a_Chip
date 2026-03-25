@@ -42,7 +42,24 @@ long long executeTest(hls::stream<order>& top_bid, hls::stream<order>& top_ask,
 
     auto start = std::chrono::high_resolution_clock::now();
 
-    trading_logic(top_bid, top_ask, incoming_time, incoming_meta, outgoing_order, outgoing_time, outgoing_meta, shortTermSMA_out, longTermSMA_out, rsi_out);
+    trading_logic(top_bid,
+                  top_ask,
+                  incoming_time,
+                  incoming_meta,
+                  outgoing_order,
+                  outgoing_time,
+                  outgoing_meta,
+                  shortTermSMA_out,
+                  longTermSMA_out,
+                  rsi_out,
+                  5,
+                  20,
+                  14,
+                  ap_ufixed<16,8>(30),
+                  ap_ufixed<16,8>(70),
+                  4000,
+                  8,
+                  32);
 
     auto end = std::chrono::high_resolution_clock::now();
 

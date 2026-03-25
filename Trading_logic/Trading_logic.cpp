@@ -26,94 +26,122 @@
 
 
 // Define fixed-point types for optimized arithmetic operations
-using fixed_t = ap_fixed<16, 4>; // Adjust these parameters based on the required precision and range
-using fixed_t_large = ap_fixed<32, 8>; // For calculations that require a larger range or more precision
+using fixed_t = ap_fixed<16, 4>;
+using fixed_t_large = ap_fixed<32, 8>;
 
-const int shortTermPeriod = 5;
-const int longTermPeriod = 20;
-const int rsiPeriod = 14;
-
-// Thresholds and constants defined as fixed-point for consistency
-const fixed_t upperRsiThreshold = 70.0;
-const fixed_t lowerRsiThreshold = 30.0;
-const fixed_t maxRiskPerTrade = 0.02;
-const fixed_t tradeThresholdMultiplier = 1.1;
-const fixed_t volatilityThreshold = 0.05;
+const ap_uint<8> MAX_SHORT_PERIOD = 32;
+const ap_uint<8> MAX_LONG_PERIOD = 64;
+const ap_uint<8> MAX_RSI_PERIOD = 32;
 
 // Use fixed-point types for all variables to maintain consistency and optimize FPGA resource usage
 fixed_t shortTermSMA = 0.0;
 fixed_t longTermSMA = 0.0;
 fixed_t rsi = 50.0; // Starting RSI in the middle range
-fixed_t volatilityIndex = 0.0;
-
-fixed_t totalCapital = 100000.0; // Use fixed-point for capital representation
-
-// Optimized moving average calculation using fixed-point arithmetic
-
-
-void updateMovingAverages(fixed_t price, fixed_t &shortTermSMA, fixed_t &longTermSMA, int &updateCounter) {
+void updateMovingAverages(fixed_t price,
+                          fixed_t &shortTermSMA,
+                          fixed_t &longTermSMA,
+                          ap_uint<8> shortPeriod,
+                          ap_uint<8> longPeriod,
+                          ap_uint<16> sampleCounter,
+                          bool &shortReady,
+                          bool &longReady) {
     #pragma HLS INLINE off
-    static fixed_t shortTermPrices[shortTermPeriod] = {};
-    static fixed_t longTermPrices[longTermPeriod] = {};
-    static fixed_t_large shortSum = 0, longSum = 0; // Now static to maintain state across calls
+    static fixed_t shortTermPrices[MAX_SHORT_PERIOD] = {};
+    static fixed_t longTermPrices[MAX_LONG_PERIOD] = {};
+    static fixed_t_large shortSum = 0, longSum = 0;
 
     #pragma HLS ARRAY_PARTITION variable=shortTermPrices complete dim=1
     #pragma HLS ARRAY_PARTITION variable=longTermPrices complete dim=1
 
-    // Update running sums by subtracting the oldest value and adding the new one
-    if (updateCounter >= shortTermPeriod) { // Ensure we have filled the array before subtracting
-        shortSum -= shortTermPrices[updateCounter % shortTermPeriod];
+    ap_uint<8> safeShortPeriod = shortPeriod;
+    ap_uint<8> safeLongPeriod = longPeriod;
+
+    if (safeShortPeriod == 0 || safeShortPeriod > MAX_SHORT_PERIOD) {
+        safeShortPeriod = 5;
     }
-    shortTermPrices[updateCounter % shortTermPeriod] = price;
+    if (safeLongPeriod == 0 || safeLongPeriod > MAX_LONG_PERIOD) {
+        safeLongPeriod = 20;
+    }
+    if (safeShortPeriod > safeLongPeriod) {
+        ap_uint<8> temp = safeShortPeriod;
+        safeShortPeriod = safeLongPeriod;
+        safeLongPeriod = temp;
+    }
+
+    ap_uint<8> shortIdx = sampleCounter % safeShortPeriod;
+    ap_uint<8> longIdx = sampleCounter % safeLongPeriod;
+
+    if (sampleCounter >= safeShortPeriod) {
+        shortSum -= shortTermPrices[shortIdx];
+    }
+    shortTermPrices[shortIdx] = price;
     shortSum += price;
 
-    if (updateCounter >= longTermPeriod) {
-        longSum -= longTermPrices[updateCounter % longTermPeriod];
+    if (sampleCounter >= safeLongPeriod) {
+        longSum -= longTermPrices[longIdx];
     }
-    longTermPrices[updateCounter % longTermPeriod] = price;
+    longTermPrices[longIdx] = price;
     longSum += price;
 
-    // Update the SMAs
-    if (updateCounter >= shortTermPeriod - 1) { // Start calculating average after array is first filled
-        shortTermSMA = shortSum / shortTermPeriod;
-    }
-    if (updateCounter >= longTermPeriod - 1) {
-        longTermSMA = longSum / longTermPeriod;
-    }
+    shortReady = (sampleCounter + 1) >= safeShortPeriod;
+    longReady = (sampleCounter + 1) >= safeLongPeriod;
 
-    updateCounter++;
+    if (shortReady) {
+        shortTermSMA = shortSum / safeShortPeriod;
+    }
+    if (longReady) {
+        longTermSMA = longSum / safeLongPeriod;
+    }
 }
 
-using fixed_t = ap_fixed<16, 4>; // Adjust based on required precision and range
-using fixed_t_large = ap_fixed<32, 8>; // For larger range calculations
-
-// Updated updateRSI function
-void updateRSI(fixed_t price, fixed_t &rsi, int &updateCounter) {
+void updateRSI(fixed_t price,
+               fixed_t &rsi,
+               ap_uint<8> rsiPeriod,
+               bool &rsiReady) {
    #pragma HLS INLINE off
-    static fixed_t previousPrice = price; // Initialization assumes first call provides the initial price
+    static fixed_t previousPrice = 0;
+    static bool hasPreviousPrice = false;
+    static ap_uint<16> rsiSamples = 0;
     static fixed_t_large totalGain = 0, totalLoss = 0;
     static fixed_t averageGain = 0, averageLoss = 0;
 
+    ap_uint<8> safeRsiPeriod = rsiPeriod;
+    if (safeRsiPeriod == 0 || safeRsiPeriod > MAX_RSI_PERIOD) {
+        safeRsiPeriod = 14;
+    }
+
+    if (!hasPreviousPrice) {
+        previousPrice = price;
+        hasPreviousPrice = true;
+        rsiReady = false;
+        return;
+    }
+
     fixed_t change = price - previousPrice;
-    fixed_t gain = (change > 0) ? change : fixed_t(0); // Explicitly cast to fixed_t to avoid ambiguity
+    fixed_t gain = (change > 0) ? change : fixed_t(0);
     fixed_t loss = (change < 0) ? fixed_t(-change) : fixed_t(0);
 
     #pragma HLS PIPELINE
-    if (updateCounter < rsiPeriod) {
+    if (rsiSamples < safeRsiPeriod) {
         totalGain += gain;
         totalLoss += loss;
+
+        if (rsiSamples == safeRsiPeriod - 1) {
+            averageGain = totalGain / safeRsiPeriod;
+            averageLoss = totalLoss / safeRsiPeriod;
+            rsiReady = true;
+        }
     } else {
-        averageGain = ((rsiPeriod - 1) * averageGain + gain) / rsiPeriod;
-        averageLoss = ((rsiPeriod - 1) * averageLoss + loss) / rsiPeriod;
+        averageGain = ((safeRsiPeriod - 1) * averageGain + gain) / safeRsiPeriod;
+        averageLoss = ((safeRsiPeriod - 1) * averageLoss + loss) / safeRsiPeriod;
+        rsiReady = true;
     }
 
-   fixed_t rs = averageLoss != fixed_t(0) ? fixed_t(averageGain / averageLoss) : fixed_t(0);
-
-
+    fixed_t rs = averageLoss != fixed_t(0) ? fixed_t(averageGain / averageLoss) : fixed_t(0);
     rsi = 100 - (100 / (1 + rs));
 
     previousPrice = price;
-    updateCounter++;
+    rsiSamples++;
 }
 
 
@@ -132,31 +160,105 @@ void trading_logic(stream<order> &top_bid, stream<order> &top_ask,
                       stream<Time> &incoming_time, stream<metadata> &incoming_meta,
                       stream<order> &outgoing_order, stream<Time> &outgoing_time,
                       stream<metadata> &outgoing_meta, ap_ufixed<16,8> &shortTermSMA_out, 
-                      ap_ufixed<16,8> &longTermSMA_out, ap_ufixed<16,8> &rsi_out) {
+                      ap_ufixed<16,8> &longTermSMA_out, ap_ufixed<16,8> &rsi_out,
+                      ap_uint<8> short_period_cfg,
+                      ap_uint<8> long_period_cfg,
+                      ap_uint<8> rsi_period_cfg,
+                      ap_ufixed<16,8> rsi_lower_threshold_cfg,
+                      ap_ufixed<16,8> rsi_upper_threshold_cfg,
+                      ap_uint<16> max_position_cfg,
+                      ap_uint<16> max_orders_per_window_cfg,
+                      ap_uint<16> order_rate_window_cfg) {
+
+    #pragma HLS INTERFACE s_axilite port=return bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=shortTermSMA_out bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=longTermSMA_out bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=rsi_out bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=short_period_cfg bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=long_period_cfg bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=rsi_period_cfg bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=rsi_lower_threshold_cfg bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=rsi_upper_threshold_cfg bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=max_position_cfg bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=max_orders_per_window_cfg bundle=CTRL_BUS
+    #pragma HLS INTERFACE s_axilite port=order_rate_window_cfg bundle=CTRL_BUS
+
+    #pragma HLS INTERFACE axis register port=top_bid
+    #pragma HLS INTERFACE axis register port=top_ask
+    #pragma HLS INTERFACE axis register port=incoming_time
+    #pragma HLS INTERFACE axis register port=incoming_meta
+    #pragma HLS INTERFACE axis register port=outgoing_order
+    #pragma HLS INTERFACE axis register port=outgoing_time
+    #pragma HLS INTERFACE axis register port=outgoing_meta
 
     #pragma HLS INLINE off
     #pragma HLS PIPELINE
 
-    static int updateCounter = 0;
+    static ap_uint<16> sampleCounter = 0;
+    static ap_int<32> netPosition = 0;
+    static ap_uint<16> ordersInCurrentWindow = 0;
+    static ap_uint<16> windowTickCounter = 0;
+
+    static enum LogicState {
+        WARMUP = 0,
+        LIVE
+    } logicState = WARMUP;
+
+    ap_uint<16> safeWindow = (order_rate_window_cfg == 0) ? ap_uint<16>(1) : order_rate_window_cfg;
+    ap_uint<16> safeMaxOrders = (max_orders_per_window_cfg == 0) ? ap_uint<16>(1) : max_orders_per_window_cfg;
 
     if (!top_bid.empty() && !top_ask.empty() && !outgoing_order.full()) {
         order bid = top_bid.read();
         order ask = top_ask.read();
 
-        // Assuming updateMovingAverages and updateRSI are optimized for parallel execution
-        updateMovingAverages((bid.price + ask.price) / 2, shortTermSMA, longTermSMA, updateCounter);
-        updateRSI((bid.price + ask.price) / 2, rsi, updateCounter);
+        fixed_t midPrice = (bid.price + ask.price) / 2;
+        bool shortReady = false;
+        bool longReady = false;
+        bool rsiReady = false;
 
-        bool tradeCondition = bid.price >= ask.price && (shortTermSMA_out > longTermSMA_out) && (rsi_out > 30 && rsi_out < 70);
+        updateMovingAverages(midPrice,
+                             shortTermSMA,
+                             longTermSMA,
+                             short_period_cfg,
+                             long_period_cfg,
+                             sampleCounter,
+                             shortReady,
+                             longReady);
+        updateRSI(midPrice, rsi, rsi_period_cfg, rsiReady);
 
-        if (tradeCondition && !incoming_time.empty() && !incoming_meta.empty() && !outgoing_time.full() && !outgoing_meta.full()) {
+        sampleCounter++;
+
+        windowTickCounter++;
+        if (windowTickCounter >= safeWindow) {
+            windowTickCounter = 0;
+            ordersInCurrentWindow = 0;
+        }
+
+        bool warmupDone = shortReady && longReady && rsiReady;
+        logicState = warmupDone ? LIVE : WARMUP;
+
+        bool trendSignal = shortTermSMA > longTermSMA;
+        bool rsiSignal = (rsi > rsi_lower_threshold_cfg) && (rsi < rsi_upper_threshold_cfg);
+        bool priceCrossSignal = bid.price >= ask.price;
+
+        bool canSendByPosition = (netPosition + bid.size) <= max_position_cfg;
+        bool canSendByRate = ordersInCurrentWindow < safeMaxOrders;
+
+        bool tradeCondition = (logicState == LIVE) && priceCrossSignal && trendSignal && rsiSignal &&
+                              canSendByPosition && canSendByRate;
+
+        if (tradeCondition && !incoming_time.empty() && !incoming_meta.empty() &&
+            !outgoing_time.full() && !outgoing_meta.full()) {
             order tradeOrder = createOrder(bid, ask, true);
             outgoing_order.write(tradeOrder);
-            
+
             Time t = incoming_time.read();
             metadata m = incoming_meta.read();
             outgoing_meta.write(m);
             outgoing_time.write(t);
+
+            netPosition += tradeOrder.size;
+            ordersInCurrentWindow++;
         }
     }
 
